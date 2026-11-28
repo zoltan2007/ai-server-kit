@@ -1,19 +1,20 @@
+/* 單色極簡（2026-11-29，跟 Kiki 同一套）：只用黑白灰，平面＋細線，主要按鈕反白；顏色只留給狀態（正常／注意／錯誤） */
 :root {
-  --bg: #0f1318;
-  --surface: #161b22;
-  --surface-2: #1d242d;
-  --border: #2a333e;
-  --text: #e6ebf1;
-  --muted: #8b97a6;
-  --accent: #3ec7b4;
-  --accent-ink: #062621;
-  --warn: #e5a73b;
-  --danger: #ef6363;
-  --ok: #3ec7b4;
-  --code-bg: #0b0f14;
-  --shadow: 0 1px 2px rgba(0, 0, 0, .3);
+  --bg: #0b0b0c;
+  --surface: #141416;
+  --surface-2: #1d1d20;
+  --border: #2a2a2e;
+  --text: #ececee;
+  --muted: #8a8a91;
+  --accent: #ececee;
+  --accent-ink: #0b0b0c;
+  --warn: #d6a84e;
+  --danger: #ef6f6c;
+  --ok: #5fbf8f;
+  --code-bg: #111113;
+  --shadow: none;
   --radius: 12px;
-  --font: -apple-system, "Segoe UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
   --mono: "Cascadia Mono", Consolas, "SF Mono", Menlo, "Noto Sans Mono CJK TC", monospace;
   --top-h: 55px;
   --nav-h: 60px;
@@ -21,19 +22,19 @@
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
-    --bg: #f3f5f8;
+    --bg: #fafafa;
     --surface: #ffffff;
-    --surface-2: #eef1f5;
-    --border: #d9dee5;
-    --text: #18202a;
-    --muted: #5f6b7a;
-    --accent: #0f8f80;
+    --surface-2: #f2f2f3;
+    --border: #e3e3e6;
+    --text: #18181b;
+    --muted: #6e6e76;
+    --accent: #18181b;
     --accent-ink: #ffffff;
-    --warn: #b7791f;
-    --danger: #d64545;
-    --ok: #0f8f80;
-    --code-bg: #f6f8fa;
-    --shadow: 0 1px 2px rgba(16, 24, 40, .06);
+    --warn: #a8741a;
+    --danger: #c93d3a;
+    --ok: #1f8f5f;
+    --code-bg: #f7f7f8;
+    --shadow: none;
     color-scheme: light;
   }
 }
@@ -247,3 +248,16 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 
 .toast { position: fixed; left: 50%; bottom: calc(86px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30; background: var(--text); color: var(--bg); padding: 9px 16px; border-radius: 10px; font-size: 14px; max-width: calc(100% - 32px); box-shadow: 0 4px 16px rgba(0, 0, 0, .3); }
 .toast.bad { background: var(--danger); color: #fff; }
+
+/* 單色極簡：按鈕細線框、主要按鈕反白（--accent 就是前景色），沒有影子 */
+.btn { background: transparent; border-radius: 10px; }
+.btn:hover { background: var(--surface-2); border-color: var(--border); }
+.btn.primary:hover { opacity: .88; }
+.btn.danger { border-color: var(--border); }
+.chip { background: transparent; }
+.chip.on { background: var(--surface-2); }
+.card { box-shadow: none; }
+.tabs button.on { color: var(--text); font-weight: 600; }
+::selection { background: var(--text); color: var(--bg); }
+* { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }

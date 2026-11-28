@@ -10,7 +10,8 @@ LIMITS = {
 }
 DEFAULT = 240
 # 內容大小上限：對話可以帶圖，其他都很小
-BODY_MAX = {"/api/chat": 24 * 1024 * 1024, "/api/sessions/save": 8 * 1024 * 1024 + 4096, "/api/models/import": 64 * 1024}
+BODY_MAX = {"/api/chat": 24 * 1024 * 1024, "/api/sessions/save": 8 * 1024 * 1024 + 4096, "/api/models/import": 64 * 1024,
+            "/api/skills/import": 6 * 1024 * 1024, "/api/mods/install": 6 * 1024 * 1024, "/api/skills/save": 96 * 1024}
 BODY_DEFAULT = 256 * 1024
 MAX_CONCURRENT_CHATS = 2       # 一個帳號同時最多幾個對話在生成（GPU 只有一組）
 MAX_CONCURRENT_TOTAL = 8

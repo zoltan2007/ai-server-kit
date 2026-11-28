@@ -4,6 +4,7 @@
 """
 import hashlib
 import json
+import re
 import sys
 import threading
 import time
@@ -117,7 +118,7 @@ class H(BaseHTTPRequestHandler):
         if self.path == "/api/show":
             if name not in S.models:
                 return self._json({"error": "model '%s' not found" % name}, 404)
-            caps = ["completion"] + (["thinking"] if name.startswith("qwen") else []) + (["vision"] if "vl" in name or "qwen3.5" in name else [])
+            caps = ["completion"] + (["thinking", "tools"] if name.startswith("qwen") else []) + (["vision"] if "vl" in name or "qwen3.5" in name else [])
             return self._json({"capabilities": caps, "details": details(name), "model_info": {"llama.context_length": 32768}})
         if self.path == "/api/pull":
             if name.startswith("bad"):
@@ -172,6 +173,18 @@ class H(BaseHTTPRequestHandler):
                     for t in ["先想一下", "使用者說了：", last[:20]]:
                         yield {"model": name, "message": {"role": "assistant", "content": "", "thinking": t}, "done": False}
                 reply = ["你好！", "我是測試用的假模型。", "\n\n```bash\n", "nvidia-smi\n", "```\n", "\n| 項目 | 值 |\n|---|---|\n| CPU | 12% |\n"]
+                msgs = b.get("messages") or []
+                tool_msgs = [m for m in msgs if m.get("role") == "tool"]
+                sys_text = first.get("content", "") if first.get("role") == "system" else ""
+                listed = re.findall(r"^- ([^：\n]+)：", sys_text, re.M)
+                if b.get("tools") and not tool_msgs and listed and "技能" in last:
+                    # 技能（studio/skills.js）：會用工具的模型自己叫 read_skill 讀清單上第一個技能
+                    yield {"model": name, "message": {"role": "assistant", "content": "",
+                                                      "tool_calls": [{"function": {"name": "read_skill", "arguments": {"name": listed[0]}}}]}, "done": False}
+                    yield {"model": name, "message": {"role": "assistant", "content": ""}, "done": True, "done_reason": "stop", "eval_count": 5, "eval_duration": 1_000_000}
+                    return
+                if tool_msgs:
+                    reply = ["（假模型）照技能做：", tool_msgs[-1].get("content", "")[:40].replace("\n", " ")]
                 if asked_handoff:      # Kiki 要整理交接檔（studio/handoff.js）：回一份格式對的假交接檔
                     n = last.count("\n\n") + 1
                     reply = ["## 目標\n", "測試交接檔（假模型整理了 %d 段對話）。\n" % n, "## 已確定的事\n無\n", "## 重要細節\n",

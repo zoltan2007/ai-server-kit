@@ -113,6 +113,9 @@ class SessionStore:
         if not isinstance(body["messages"], list):
             raise ValueError("messages 要是清單")
         body["handoff"] = clean_handoff(s.get("handoff"), len(body["messages"]))
+        # 這個對話開著的技能（技能 id，見 skills.py）：不會用工具的模型靠這個拿到技能內容
+        sk = s.get("skills")
+        body["skills"] = [str(x)[:80] for x in sk[:20] if isinstance(x, str)] if isinstance(sk, list) else []
         data = json.dumps(body, ensure_ascii=False)
         if len(data.encode("utf-8")) > MAX_BYTES:
             raise ValueError("這個對話太大了（超過 8 MB），請開新的對話")

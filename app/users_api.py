@@ -7,6 +7,8 @@ import os
 import re
 import time
 
+import ext_api
+
 USER_OK = {"/api/status", "/api/models", "/api/models/show", "/api/chat", "/api/me", "/api/logout", "/api/password",
            "/api/sessions", "/api/sessions/get", "/api/sessions/save", "/api/sessions/delete",
            "/api/agreement", "/api/agreement/accept", "/api/hub",
@@ -22,7 +24,7 @@ def resolve(app, tok):
 
 
 def allowed(user, path):
-    return user.get("role") == "admin" or path in USER_OK or path.startswith("/api/rooms") or path.startswith("/api/ai") or path in ("/api/usage/me", "/api/export/all")
+    return user.get("role") == "admin" or path in USER_OK or path in ext_api.USER_OK or path.startswith("/api/rooms") or path.startswith("/api/ai") or path in ("/api/usage/me", "/api/export/all")
 
 
 def login(h):

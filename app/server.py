@@ -24,6 +24,7 @@ sys.path.insert(0, HERE)
 import admin_api  # noqa: E402
 import agreement  # noqa: E402
 import export_api  # noqa: E402
+import ext_api  # noqa: E402
 import guard  # noqa: E402
 import hub_api  # noqa: E402
 import gen  # noqa: E402
@@ -31,10 +32,12 @@ import gen_api  # noqa: E402
 import ai_api  # noqa: E402
 import jobs  # noqa: E402
 import mail  # noqa: E402
+import mods  # noqa: E402
 import ollama_api  # noqa: E402
 import rooms  # noqa: E402
 import rooms_api  # noqa: E402
 import sessions  # noqa: E402
+import skills  # noqa: E402
 import users  # noqa: E402
 import users_api  # noqa: E402
 import sysinfo  # noqa: E402
@@ -69,6 +72,8 @@ class App:
         self.guard = guard.Guard()
         self.gen = gen.Gen(self.data_dir)
         self.mailer = mail.Mailer(self.data_dir)
+        self.skills = skills.SkillStore(self.data_dir)
+        self.mods = mods.ModStore(self.data_dir)
         self.version = VERSION
         self.session_stores = {}
         self.store_lock = threading.Lock()
@@ -197,6 +202,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path, q = self.route()
         try:
+            if path.startswith("/mods/"):
+                return ext_api.serve_mod_file(self, path)     # mod 的 js／css，不用登入（見 mods.py）
             if not path.startswith("/api/"):
                 return self.static(path)
             if path == "/api/ping":
@@ -517,6 +524,10 @@ class Handler(BaseHTTPRequestHandler):
             payload["options"] = clean
         if b.get("format") == "json":
             payload["format"] = "json"
+        tools = b.get("tools")       # 技能（skills.py）：讓會用工具的模型自己決定要不要讀哪個技能
+        if isinstance(tools, list) and tools and len(tools) <= 8 and all(isinstance(t, dict) for t in tools) \
+                and len(json.dumps(tools, ensure_ascii=False)) <= 32 * 1024:
+            payload["tools"] = tools
         resp, gen = self.app.ollama.stream("/api/chat", payload, timeout=900)
         self.stream_start()
         try:
@@ -645,6 +656,7 @@ GET_ROUTES = {
     "/api/jobs/stream": Handler.job_stream, "/api/term/info": Handler.term_info,
     "/api/sessions": Handler.session_list, "/api/sessions/get": Handler.session_get,
     **users_api.GET, **rooms_api.GET, **ai_api.GET, **export_api.GET, **admin_api.GET, **hub_api.GET, **gen_api.GET,
+    **ext_api.GET,
 }
 POST_ROUTES = {
     "/api/agreement/accept": Handler.agreement_accept,
@@ -655,7 +667,7 @@ POST_ROUTES = {
     "/api/jobs/clear": Handler.job_clear, "/api/jobs/kill": Handler.job_kill,
     "/api/term/run": Handler.term_run, "/api/term/input": Handler.term_input,
     "/api/sessions/save": Handler.session_save, "/api/sessions/delete": Handler.session_delete,
-    **users_api.POST, **rooms_api.POST, **ai_api.POST, **hub_api.POST, **gen_api.POST,
+    **users_api.POST, **rooms_api.POST, **ai_api.POST, **hub_api.POST, **gen_api.POST, **ext_api.POST,
 }
 
 _log_path = None

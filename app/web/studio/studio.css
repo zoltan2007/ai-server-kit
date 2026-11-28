@@ -686,3 +686,156 @@ body.in-hub .hub { display: grid !important; }
 
 /* 無審查版的小標籤（模型庫卡片、Kiki 的模型選單） */
 .hc-unc, #model-list .pill { padding: 1px 8px; font-size: 11.5px; margin-left: 4px; vertical-align: 1px; font-weight: 500; }
+
+/* 技能與 Mod（extui.js） */
+.ext-card { max-width: 640px; }
+.ext-tabs { margin: 4px 0 10px; }
+.ext-intro { margin: 0 0 12px; line-height: 1.6; }
+.ext-intro code, .ext-card code { font-family: var(--mono); font-size: 12px; }
+.ext-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
+.ext-acts select { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; font-size: 13px; }
+.ext-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 12px 2px; border-top: 1px solid var(--border); }
+.ext-main p { margin: 3px 0 0; font-size: 13px; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
+.ext-name { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ext-name b { overflow-wrap: anywhere; }
+.ext-btns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.ext-empty { padding: 22px 8px; text-align: center; border-top: 1px solid var(--border); }
+.ext-empty p { margin: 4px 0 0; }
+.ext-edit { width: 100%; min-height: 320px; font: 13px/1.6 var(--mono); resize: vertical; margin: 0 0 10px; }
+.ext-read { font-size: 14px; line-height: 1.7; border: 1px solid var(--border); border-radius: 12px; padding: 4px 14px; margin: 0 0 10px; max-height: 55vh; overflow: auto; }
+.tag { display: inline-block; padding: 0 8px; border-radius: 999px; font-size: 11.5px; line-height: 19px; color: var(--muted); border: 1px solid var(--border); white-space: nowrap; }
+.tag.warn { color: var(--warn); border-color: currentColor; }
+.tag.ok { color: var(--ok); border-color: currentColor; }
+.switch { position: relative; display: inline-block; width: 36px; height: 20px; margin-top: 2px; flex: none; cursor: pointer; }
+.switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.switch i { position: absolute; inset: 0; border-radius: 999px; background: var(--surface-2); box-shadow: var(--inset-sm); transition: background .15s; pointer-events: none; }
+.switch i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--muted); transition: transform .15s, background .15s; }
+.switch input:checked + i { background: var(--accent); }
+.switch input:checked + i::after { transform: translateX(16px); background: var(--accent-ink); }
+.switch input:focus-visible + i { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .switch i, .switch i::after { transition: none; } }
+#skill-pop .sk-item { display: flex; align-items: flex-start; gap: 8px; padding: 6px 8px; border-radius: 8px; cursor: pointer; }
+#skill-pop .sk-item span { display: grid; gap: 1px; }
+#skill-pop .sk-item small { font-size: 12px; }
+#skill-pop .btn { margin: 6px 4px 2px; }
+.msg .used { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; }
+.msg .used span { font-size: 12px; color: var(--muted); border: 1px dashed var(--border); border-radius: 999px; padding: 1px 9px; }
+.msg .used span::before { content: "📖 "; }
+
+/* ═══════ 單色極簡（2026-11-29）：只用黑白灰，平面＋細線，主要按鈕反白；顏色只留給狀態（正常／注意／錯誤） ═══════
+   蓋掉上面的軟質立體：影子變細線、紫色變前景色。版面、元件都沒動，只換樣子。 */
+:root {
+  --bg: #0b0b0c; --side: #0b0b0c; --surface: #141416; --surface-2: #1d1d20; --user: #1d1d20; --code-bg: #111113;
+  --border: #2a2a2e; --line: #222225; --text: #ececee; --muted: #8a8a91;
+  --accent: #ececee; --accent-ink: #0b0b0c;
+  --ok: #5fbf8f; --warn: #d6a84e; --danger: #ef6f6c;
+  --raise: none; --raise-sm: none; --inset: none; --inset-sm: none;
+  --float: 0 12px 32px rgba(0, 0, 0, .45), 0 0 0 1px var(--border);
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+  --radius: 12px;
+}
+:root[data-theme="light"] {
+  --bg: #ffffff; --side: #fafafa; --surface: #ffffff; --surface-2: #f2f2f3; --user: #f2f2f3; --code-bg: #f7f7f8;
+  --border: #e3e3e6; --line: #ececee; --text: #18181b; --muted: #6e6e76;
+  --accent: #18181b; --accent-ink: #ffffff;
+  --ok: #1f8f5f; --warn: #a8741a; --danger: #c93d3a;
+  --float: 0 12px 32px rgba(0, 0, 0, .08), 0 0 0 1px var(--border);
+}
+body { letter-spacing: .01em; }
+::selection { background: var(--text); color: var(--bg); }
+* { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+/* 版面：側欄淡一階，用一條細線分開 */
+.side { background: var(--side) !important; border-right: 1px solid var(--line) !important; }
+.right { background: var(--side) !important; border-left: 1px solid var(--line) !important; }
+.bar { border-bottom: 1px solid var(--line); }
+.title { font-weight: 600; letter-spacing: 0; }
+
+/* 平面的卡片、浮層：細線框；會浮在上面的（選單、彈窗、提示）才有一點影子 */
+.card, .stat, .rcard, .heat, .myai, .users .user, .code, .body .tldr, .tile, .hcard, .handoff {
+  background: var(--surface); border: 1px solid var(--border); box-shadow: none; }
+.modal-card, .popover, .menu, .heat-tip, #ctx { background: var(--surface); border: 0; box-shadow: var(--float); }
+.modal { background: rgba(0, 0, 0, .55); backdrop-filter: blur(2px); }
+:root[data-theme="light"] .modal { background: rgba(0, 0, 0, .25); }
+.composer { background: var(--surface); border: 1px solid var(--border); box-shadow: none; border-radius: 18px; }
+:root[data-theme="light"] .composer { box-shadow: 0 1px 2px rgba(0, 0, 0, .04); }
+.composer:focus-within { border-color: var(--muted); }
+.toast { background: var(--text); color: var(--bg); border: 0; box-shadow: var(--float); font-size: 14px; }
+.toast.bad { background: var(--danger); color: #fff; }
+
+/* 按鈕：一般是細線框；主要的反白；危險的只用紅字 */
+.btn, .chip, .new-btn, .hints button, .link { background: transparent; border: 1px solid var(--border); box-shadow: none; border-radius: 10px; color: var(--text); }
+.btn:hover, .chip:hover, .new-btn:hover, .hints button:hover { background: var(--surface-2); border-color: var(--border); box-shadow: none; }
+.btn:active, .chip:active, .new-btn:active, .send:active { transform: translateY(1px); box-shadow: none; }
+.btn.primary, .send { background: var(--text); color: var(--bg); border: 1px solid var(--text); box-shadow: none; font-weight: 600; }
+.btn.primary:hover { background: var(--text); opacity: .88; }
+.send.stop { background: transparent; color: var(--text); border: 1px solid var(--border); }
+.btn.danger, .btn.sm.danger { color: var(--danger); border-color: var(--border); }
+.link { border: 0; text-decoration: underline; text-underline-offset: 3px; }
+.icon-btn:hover, .tool:hover { background: var(--surface-2); box-shadow: none; }
+.icon-btn.on { color: var(--text); }
+.comp-bar .chip { box-shadow: none; border-radius: 999px; }
+.comp-bar .chip.on, .chip.on { border-color: var(--text); color: var(--text); background: var(--surface-2); box-shadow: none; }
+.toggle { background: transparent; border: 1px solid var(--border); box-shadow: none; border-radius: 999px; }
+.toggle:has(input:checked) { border-color: var(--text); color: var(--text); box-shadow: none; }
+.toggle input { accent-color: var(--text); }
+.seg { box-shadow: none; border: 1px solid var(--border); background: var(--surface); border-radius: 10px; }
+.seg button.on { background: var(--text); color: var(--bg); box-shadow: none; }
+.pill { box-shadow: none; border: 1px solid var(--border); }
+.tag { border-color: var(--border); }
+.rtabs button[data-rt] { background: transparent; border: 0; box-shadow: none; color: var(--muted); border-radius: 8px; }
+.rtabs button[data-rt].on { background: var(--surface-2); color: var(--text); box-shadow: none; }
+
+/* 可以輸入的：淡底＋細線 */
+input:not([type=checkbox]):not([type=range]):not([type=file]):not([hidden]), select, textarea, .search, .card input, .myai input, .pw-form input, .invite-row select, .title:focus {
+  background: var(--surface) !important; border: 1px solid var(--border) !important; box-shadow: none; border-radius: 10px; }
+input:not([type=checkbox]):not([type=range]):not([type=file]):focus, select:focus, textarea:focus { border-color: var(--muted) !important; }
+.composer textarea { border: 0 !important; background: transparent !important; }
+.bar input.title:not(:focus):not([hidden]):not([type=checkbox]):not([type=range]) { border-color: transparent !important; background: transparent !important; }   /* 標題平常看起來是文字，點了才像輸入框 */
+
+/* 清單：選中的是淡底，沒有影子 */
+.sess.on, .item.on, .tool.on, .grp.open, #model-list button.on, .menu button.on { background: var(--surface-2); box-shadow: none; }
+.sess:hover, .item:hover, .grp:hover { background: var(--surface-2); box-shadow: none; }
+.liquid { background: var(--surface-2); box-shadow: none; }
+@keyframes bulge { 0%, 100% { box-shadow: none; } }
+@media (hover: none) { .sess:hover, .item:hover { box-shadow: none; } }
+.logo { background: var(--text); color: var(--bg); box-shadow: none; border-radius: 10px; font-weight: 700; }
+.logo, .msg.ai .av, .pav, .badge, .dot { box-shadow: none; }
+
+/* 對話：AI 的回答不放框、不加色條，像一欄文字；使用者的話是淡灰色塊 */
+.msg.ai .body { padding-left: 0; border-left: 0; }
+.msg.ai .body::before, .msg.partner .body::before { display: none; }
+.msg.user .bubble, .msg.other .bubble { background: var(--user); border: 0; box-shadow: none; border-radius: 18px; padding: 9px 14px; }
+.msg.ai .who, .msg.partner .who, .msg.ai.partner .who { color: var(--muted) !important; background: transparent !important; font-size: 12px; font-weight: 600; letter-spacing: .04em; }
+.msg.ai.partner .av, .msg.partner .av, .pav.p, .msg.partner[data-prov] .av, .pav.p[data-prov] { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+.stats, .msg .used span, .caps, .hc-stats small, .hub-foot { font-family: var(--mono); font-size: 11.5px; letter-spacing: 0; }
+.stats { color: var(--muted); opacity: .9; }
+.cursor::after { color: var(--text); }
+.think { border-left: 2px solid var(--line); }
+.code { box-shadow: none; background: var(--code-bg); border: 1px solid var(--border); border-radius: 10px; }
+.code-bar { background: transparent; border-bottom: 1px solid var(--line); }
+.body table { box-shadow: none; border: 1px solid var(--border); }
+.body th { background: var(--surface-2); font-weight: 600; }
+.body th, .body td { border-color: var(--line); }
+
+/* 主機狀態：條狀圖用前景色，熱、滿才換成注意／錯誤色 */
+.meter, .heat-cells i, .legend i { box-shadow: none; background: var(--surface-2); }
+.meter i { background: var(--text); }
+.heat-cells i.c1, .heat-cells i.c2, .heat-cells i.c3, .heat-cells i.c4, .heat-cells i.c5 { box-shadow: none; }
+.c1 { background: #2c2c30 !important; } .c2 { background: #4a4a50 !important; } .c3 { background: #75757c !important; } .c4 { background: #a9a9b0 !important; } .c5 { background: #ececee !important; }
+:root[data-theme="light"] .c1 { background: #e4e4e7 !important; } :root[data-theme="light"] .c2 { background: #c2c2c8 !important; } :root[data-theme="light"] .c3 { background: #8d8d95 !important; } :root[data-theme="light"] .c4 { background: #55555c !important; } :root[data-theme="light"] .c5 { background: #18181b !important; }
+
+/* 模型庫：分數、名次用前景色 */
+.hc-rank, .hc-score { color: var(--text); }
+.hav { filter: grayscale(1); }
+.hub-cats button { border: 1px solid var(--border); background: transparent; box-shadow: none; }
+.hub-cats button.on { background: var(--text); color: var(--bg); border-color: var(--text); box-shadow: none; }
+.hub-cats button.on small { background: var(--bg); color: var(--text); }
+.handoff summary b { background: var(--text); color: var(--bg); }
+.switch i { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border); }
+.switch input:checked + i { background: var(--text); box-shadow: none; }
+.switch input:checked + i::after { background: var(--bg); }
+
+@media (prefers-reduced-motion: reduce) { .btn:active, .chip:active, .send:active { transform: none; } }
+@media (max-width: 480px) { .ext-row { grid-template-columns: auto minmax(0, 1fr); } .ext-btns { grid-column: 2; justify-content: flex-start; } }

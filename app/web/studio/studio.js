@@ -423,7 +423,7 @@ async function forkSession(id) {
   const src = await api("/api/sessions/get?id=" + id).catch(err => { toast(err.message, true); });
   if (!src) return;
   newSession({ title: (src.title || "對話") + "（分支）", model: src.model, group: src.group || "", parent: id,
-    messages: src.messages || [], settings: src.settings || {}, partner: src.partner || null, instructions: src.instructions || "", handoff: src.handoff || null });
+    messages: src.messages || [], settings: src.settings || {}, partner: src.partner || null, instructions: src.instructions || "", handoff: src.handoff || null, skills: src.skills || [] });
   open["s:" + id] = true; ls.set("open", open);
   await saveNow(); renderList(); toast("已分支出新對話");
 }
@@ -435,7 +435,8 @@ async function deleteSession(id) {
 }
 async function saveSession(c) {
   const r = await api("/api/sessions/save", { body: { id: c.id, title: c.title, model: c.model, pinned: c.pinned, group: c.group, parent: c.parent,
-    partner: c.partner || null, instructions: c.instructions || "", settings: c.settings, messages: c.messages, handoff: c.handoff || null } });
+    partner: c.partner || null, instructions: c.instructions || "", settings: c.settings, messages: c.messages, handoff: c.handoff || null,
+    skills: c.skills || [] } });
   const i = S.sessions.findIndex(s => s.id === r.id);
   const row = { id: r.id, title: r.title, model: r.model, updated: r.updated, pinned: r.pinned, group: r.group, parent: r.parent, count: r.messages.length };
   if (i >= 0) S.sessions[i] = row; else S.sessions.unshift(row);
@@ -477,7 +478,7 @@ async function saveNow(conv) {
 async function saveOne(c) {
   if (!c.title) c.title = (c.messages.find(m => m.role === "user" && m.content)?.content || c.messages.find(m => m.files?.length)?.files[0].name || "").slice(0, 40).replace(/\n.*/s, "") || "新對話";
   const body = Object.assign({}, c, { _saving: undefined, _again: undefined,
-    messages: c.messages.map(m => ({ role: m.role, by: m.by, content: m.content, thinking: m.thinking, stats: m.stats, error: m.error, stopped: m.stopped, images: m.images, files: m.files, keep: m.keep, gen: m.gen && typeof genKeep === "function" ? genKeep(m.gen) : m.gen })) });
+    messages: c.messages.map(m => ({ role: m.role, by: m.by, content: m.content, thinking: m.thinking, stats: m.stats, error: m.error, stopped: m.stopped, images: m.images, files: m.files, keep: m.keep, used: m.used, gen: m.gen && typeof genKeep === "function" ? genKeep(m.gen) : m.gen })) });
   try {
     const r = await saveSession(body);
     c.id = r.id; c.updated = r.updated;
@@ -601,12 +602,14 @@ function fillMsg(d, m, live) {
   if (prov) d.dataset.prov = prov; else delete d.dataset.prov;
   const pname = typeof nameOf === "function" ? nameOf(by) : by;
   let h = `<div class="av">${esc(isP ? pname[0].toUpperCase() : "K")}</div><div class="body"><div class="who">${esc(pname)}</div>`;
+  if (m.used?.length) h += `<div class="used">${m.used.map(u => `<span>${esc(u)}</span>`).join("")}</div>`;     // 讀了哪些技能（skills.js）
   if (thinking) h += `<details class="think" ${live && !content ? "open" : ""}><summary>思考過程</summary><div>${esc(thinking)}</div></details>`;
   h += `<div class="${live ? "cursor" : ""}">${live ? "" : tldr(content)}${md(content)}</div>`;
   if (m.error) h += `<div class="err">${esc(m.error)}</div>`;
   if (m.stopped) h += `<div class="stats">已停止</div>`;
   if (m.stats) h += `<div class="stats">${esc(m.stats)}</div>`;
   d.innerHTML = h + "</div>";
+  if (!live && typeof kikiHook === "function") kikiHook("render", { el: d, message: m });     // mod 可以加東西到回答上（mods.js）
 }
 $("#msgs").addEventListener("click", e => {
   if (e.target.closest("[data-copy]")) copyText($("pre", e.target.closest(".code")).textContent);
@@ -669,7 +672,8 @@ function runSlash(text) {
 async function boot() {
   $("#login").hidden = true; $("#app").hidden = false;
   try { await loadMe(); } catch (err) { showLogin(err.message); return; }
-  await Promise.all([pollStatus(), loadModels(), loadList(), typeof loadRooms === "function" ? loadRooms() : null, typeof loadMyAI === "function" ? loadMyAI() : null]);
+  await Promise.all([pollStatus(), loadModels(), loadList(), typeof loadRooms === "function" ? loadRooms() : null, typeof loadMyAI === "function" ? loadMyAI() : null,
+    typeof loadSkills === "function" ? loadSkills() : null, typeof loadMods === "function" ? loadMods() : null]);
   const last = ls.get("last", "");
   if (last && S.sessions.some(s => s.id === last)) await openSession(last); else newSession();
   if (!S.cur) newSession();

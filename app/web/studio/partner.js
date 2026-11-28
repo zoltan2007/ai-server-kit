@@ -60,6 +60,9 @@ function contextFor(who, upto, conv = S.cur) {
     if (inst) sys.push("使用者為這個專案設定的固定指示，每次回答都要遵守：\n" + inst);
     if (p) sys.push(`這個專案有三位成員：使用者「${S.me?.name}」、你（Kiki）、使用者自己的 AI 夥伴「${p.name}」（代號 @${p.handle}）。夥伴的話會標「${p.name}：」；它可能對你下指令或和你討論，照常回應，必要時用 @${p.handle} 回它。`);
     if (ho) sys.push("這個對話比較長，前面的部分已經整理成下面這份交接檔（原始訊息你看不到了）。把它當成你記得的前情，接著下面的對話繼續：\n\n" + ho.text);
+    const sk = typeof skillSystem === "function" ? skillSystem(conv, conv?.model) : "";    // 技能（skills.js）
+    if (sk) sys.push(sk);
+    if (typeof kikiHook === "function") for (const t of kikiHook("context", { who, conv })) if (typeof t === "string" && t.trim()) sys.push(t);   // mod 加的說明（mods.js）
     if ($("#with-status").checked && statusForAI()) sys.push(statusForAI());
     if (sys.length) msgs.push({ role: "system", content: sys.join("\n\n") });
   }
@@ -81,6 +84,10 @@ function contextFor(who, upto, conv = S.cur) {
     if (withImg) x.images = m.images;
     msgs.push(x);
   });
+  // 雲端夥伴拿不到 system：開在對話上的技能放在第一則使用者訊息前面
+  const pre = !local && typeof skillPrefixForPartner === "function" ? skillPrefixForPartner(conv) : "";
+  const first = pre && msgs.find(x => x.role === "user");
+  if (first) first.content = pre + first.content;
   return msgs;
 }
 
@@ -94,6 +101,7 @@ async function askAI(who) {
     // 對話太長就先整理成交接檔（handoff.js）；使用者在整理時按停止，就整個停下來
     if (await maybeHandoff(conv, model) === "aborted" || S.cur !== conv) return null;
   }
+  if (typeof ensureSkillBodies === "function") { await ensureSkillBodies(conv); if (S.cur !== conv) return null; }   // 開著的技能內文（skills.js）
   const ai = { role: "assistant", by: who, content: "", thinking: "" };
   conv.messages.push(ai);
   const el = msgEl(ai, true); $("#msgs").appendChild(el); scrollMsgs(true);
@@ -103,33 +111,52 @@ async function askAI(who) {
     if (caps.includes("thinking")) body.think = /^gpt-oss/.test(model) ? (S.think === "off" ? "low" : S.think === "high" ? "high" : "medium") : S.think !== "off";
     const ctx = ctxOptions(model, body.messages);      // 內容長（例如附了文件）就把模型一次能讀的長度調大
     if (ctx) { body.options = { num_ctx: ctx.num_ctx }; if (ctx.over) toast("內容很長，超過模型一次能讀的長度，前面的部分可能會被略過", true); }
+    if (typeof skillsOn === "function" && canUseTools(model) && skillsOn().length) body.tools = SKILL_TOOLS;   // 讓模型自己讀技能
   }
   S.busy = true; S.ctrl = new AbortController();
   $("#send").hidden = true; $("#stop").hidden = false;
-  let raf = 0, live = true, lastPaint = 0, gotDone = false;
+  let raf = 0, live = true, lastPaint = 0;
   const paint = () => { if (!raf) raf = later(() => { raf = 0; if (live && performance.now() - lastPaint > 120) { lastPaint = performance.now(); const follow = nearBottom(); paintLive(el, ai); if (follow) scrollMsgs(true); } }); };
   try {
-    const r = await api("/api/chat", { body, raw: true, signal: S.ctrl.signal });
-    for await (const ev of lines(r)) {
-      if (ev.error) { ai.error = ev.error; break; }
-      const m = ev.message || {};
-      if (m.thinking) ai.thinking += m.thinking;
-      if (m.content) ai.content += m.content;
-      if (ev.done) {
-        gotDone = true;
-        if (ev.eval_count) {
-          const tps = ev.eval_duration ? ev.eval_count / ev.eval_duration * 1e9 : 0;
-          ai.stats = `${nameOf(who)} · ${model.replace(/^ext:[^:]+:/, "")} · ${ev.eval_count} tokens${tps ? ` · ${tps.toFixed(1)} tokens/秒` : ""}`;
+    // 一輪：串流一次回答；模型要讀技能（tool_calls）就讀了再接著問，最多 SKILL_ROUNDS 輪
+    for (let round = 0; ; round++) {
+      const r = await api("/api/chat", { body, raw: true, signal: S.ctrl.signal });
+      const start = ai.content.length, calls = [];
+      let gotDone = false;
+      for await (const ev of lines(r)) {
+        if (ev.error) { ai.error = ev.error; break; }
+        const m = ev.message || {};
+        if (m.thinking) ai.thinking += m.thinking;
+        if (m.content) ai.content += m.content;
+        if (Array.isArray(m.tool_calls)) calls.push(...m.tool_calls);
+        if (ev.done) {
+          gotDone = true;
+          if (ev.eval_count) {
+            const tps = ev.eval_duration ? ev.eval_count / ev.eval_duration * 1e9 : 0;
+            ai.stats = `${nameOf(who)} · ${model.replace(/^ext:[^:]+:/, "")} · ${ev.eval_count} tokens${tps ? ` · ${tps.toFixed(1)} tokens/秒` : ""}`;
+          }
         }
+        paint();
       }
-      paint();
+      if (!gotDone && !ai.error) ai.error = "連線中斷，回答可能不完整";
+      if (ai.error || !calls.length || !body.tools || round >= SKILL_ROUNDS) break;
+      body.messages = body.messages.concat([{ role: "assistant", content: ai.content.slice(start), tool_calls: calls }]);
+      for (const c of calls) {
+        const res = await runSkillTool(c);
+        if (res.label) { ai.used = [...(ai.used || []), res.label]; fillMsg(el, ai, true); }
+        body.messages.push({ role: "tool", tool_name: c.function?.name || "", content: res.text });
+      }
+      if (round + 1 >= SKILL_ROUNDS) delete body.tools;     // 最後一輪不給工具，逼它直接回答
     }
-    if (!gotDone && !ai.error) ai.error = "連線中斷，回答可能不完整";
   } catch (err) {
     if (err.name === "AbortError") ai.stopped = true; else ai.error = err.message;
   } finally {
     live = false; S.busy = false; S.ctrl = null;
     $("#send").hidden = false; $("#stop").hidden = true;
+    if (!ai.error && !ai.stopped && typeof kikiHook === "function") {   // mod 可以整理回答（mods.js）
+      const t = kikiHook("afterReply", { message: ai, conv }).filter(x => typeof x === "string").pop();
+      if (t != null) ai.content = t;
+    }
     fillMsg(el, ai, false); scrollMsgs(); saveNow(conv); if (S.cur === conv) renderPartnerChip();
   }
   return ai;
@@ -140,6 +167,9 @@ const mentionsKiki = t => /(^|[\s,，。！？!?(（])@(kiki|小機|ai)\b/i.test
 const mentionsPartner = t => { const p = partner(); return !!p && new RegExp(`(^|[\\s,，。！？!?(（])@${p.handle}\\b`, "i").test(t); };
 async function sendChat(text, carry) {
   if (!S.cur.model) { toast("先選一個模型", true); return; }
+  if (typeof kikiHook === "function") {        // mod 可以在送出前改寫或擋下（mods.js）：回字串＝換成這段，回 false＝不送
+    for (const t of kikiHook("beforeSend", { text, conv: S.cur })) { if (t === false) return; if (typeof t === "string") text = t; }
+  }
   const user = { role: "user", by: "user", content: text };
   if (carry) { for (const k of ["images", "files", "keep"]) if (carry[k]) user[k] = carry[k]; }   // 編輯重送：沿用原本那則的附件
   else {
