@@ -8,6 +8,8 @@ import re
 import time
 
 import ext_api
+import kb_api
+import tools_api
 
 USER_OK = {"/api/status", "/api/models", "/api/models/show", "/api/chat", "/api/me", "/api/logout", "/api/password",
            "/api/sessions", "/api/sessions/get", "/api/sessions/save", "/api/sessions/delete",
@@ -24,7 +26,7 @@ def resolve(app, tok):
 
 
 def allowed(user, path):
-    return user.get("role") == "admin" or path in USER_OK or path in ext_api.USER_OK or path.startswith("/api/rooms") or path.startswith("/api/ai") or path in ("/api/usage/me", "/api/export/all")
+    return user.get("role") == "admin" or path in USER_OK or path in ext_api.USER_OK or path in kb_api.USER_OK or path in tools_api.USER_OK or path.startswith("/api/rooms") or path.startswith("/api/ai") or path in ("/api/usage/me", "/api/export/all")
 
 
 def login(h):
@@ -192,12 +194,13 @@ def approve(h, b):
 
 
 def delete_account(app, name):
-    """刪帳號唯一的入口：帳號、憑證、他建的群組、群組成員資格、對話資料夾一起清。"""
+    """刪帳號唯一的入口：帳號、憑證、他建的群組、群組成員資格、對話資料夾、知識庫一起清。"""
     app.users.delete(name)
     app.rooms.purge_user(name)
     import shutil
     shutil.rmtree(os.path.join(app.data_dir, "sessions", name), ignore_errors=True)
     shutil.rmtree(os.path.join(app.data_dir, "gen", name), ignore_errors=True)
+    app.kb.purge_user(name)
     app.session_stores.pop(name, None)
 
 

@@ -189,7 +189,9 @@ class ExtApiTest(unittest.TestCase):
         self.assertEqual(self.req("/api/skills/save", {"scope": "shared", "content": MD}, token=self.amy)[0], 400)   # 一般帳號不能寫共用
         self.assertEqual(self.req("/api/skills/save", {"scope": "shared", "content": MD.replace("報價助手", "共用")})[0], 200)
         code, r = self.req("/api/skills", token=self.amy)
-        self.assertEqual(sorted(s["id"] for s in r["skills"]), ["me:報價助手", "shared:共用"])
+        ids = {s["id"] for s in r["skills"]}
+        self.assertTrue({"me:報價助手", "shared:共用"} <= ids, ids)          # 其他測試可能也建了共用技能
+        self.assertFalse(any(i.startswith("me:") and i != "me:報價助手" for i in ids), ids)
         self.assertNotIn("body", r["skills"][0])
         code, r = self.req("/api/skills/find?name=" + urllib.request.quote("報價助手"), token=self.amy)
         self.assertTrue(r["body"].startswith("# 報價助手"))
@@ -213,6 +215,47 @@ class ExtApiTest(unittest.TestCase):
         self.assertEqual(self.req("/api/mods/toggle", {"name": "hello", "on": False}, token=self.amy)[1]["on"], False)
         self.assertEqual(self.req("/api/mods/delete", {"name": "hello"}, token=self.amy)[0], 403)
         self.assertEqual(self.req("/api/mods/delete", {"name": "hello"})[1]["ok"], True)
+
+    def wait_reply(self, rid, timeout=20):
+        import time as _t
+        end = _t.time() + timeout
+        while _t.time() < end:
+            msgs = self.req("/api/rooms/get?id=" + rid)[1]["messages"]
+            last = msgs[-1]
+            if last["role"] == "assistant" and last.get("done"):
+                return last
+            _t.sleep(0.2)
+        self.fail("群組回答沒有完成")
+
+    def test_room_handoff_and_skills(self):
+        """群組：會用工具的模型自己讀共用技能；對話變長時前面整理成交接檔，之後只給交接檔＋最近的。"""
+        import room_ext
+        self.req("/api/skills/save", {"scope": "shared", "content": MD.replace("報價助手", "room-skill")})
+        code, r = self.req("/api/rooms/create", {"title": "家族群", "model": "qwen3.5:4b"})
+        self.assertEqual(code, 200, r)
+        rid = r["id"]
+        self.req("/api/rooms/post", {"id": rid, "content": "@kiki 用技能幫我寫報價"})
+        last = self.wait_reply(rid)
+        self.assertEqual(last.get("used"), ["讀了技能 room-skill"], last)
+        self.assertIn("照技能做", last["content"])
+        sent = fake_ollama.S.last_chat
+        self.assertEqual(sent["messages"][-1]["role"], "tool")                  # 第二輪帶著技能內容
+        # 交接檔：門檻調小，灌一些訊息
+        old = room_ext.TRIGGER_CHARS, room_ext.KEEP_CHARS, room_ext.MIN_OLD
+        room_ext.TRIGGER_CHARS, room_ext.KEEP_CHARS, room_ext.MIN_OLD = 300, 120, 3
+        try:
+            for i in range(8):
+                server.Handler.app.rooms.post(rid, "admin", "第 %d 則：%s" % (i, "很長的討論內容" * 8))
+            self.req("/api/rooms/post", {"id": rid, "content": "@kiki 總結一下"})
+            last = self.wait_reply(rid)
+            room = server.Handler.app.rooms.raw(rid)
+            self.assertTrue(room["handoff"]["text"].startswith("## 目標"), room.get("handoff"))
+            self.assertGreater(room["handoff"]["upto"], 0)
+            sys_text = fake_ollama.S.last_chat["messages"][0]["content"]
+            self.assertIn("交接檔", sys_text)
+            self.assertNotIn("第 0 則", fake_ollama.S.last_chat["messages"][1]["content"])    # 舊的不再給原文
+        finally:
+            room_ext.TRIGGER_CHARS, room_ext.KEEP_CHARS, room_ext.MIN_OLD = old
 
     def test_chat_passes_tools(self):
         tools = [{"type": "function", "function": {"name": "read_skill", "parameters": {"type": "object"}}}]

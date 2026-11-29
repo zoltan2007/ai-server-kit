@@ -8,6 +8,7 @@ import re
 import sys
 import threading
 import time
+import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
@@ -18,9 +19,24 @@ class State:
         self.blobs = {}
         self.lock = threading.Lock()
         self.delay = 0.0  # 每個串流片段之間等多久（預覽時放慢一點比較像真的）
+        self.embed_models = {"qwen3-embedding:0.6b-q8_0"}   # 知識庫（kb.py）用的嵌入模型
+        self.embed_calls = 0
 
 
 S = State()
+EMBED_DIM = 64
+
+
+def fake_embed(text):
+    """假的嵌入向量：字和相鄰兩個字的雜湊各丟進一格（同樣的字串永遠得到同樣的向量，用字相近的段落分數就高）。
+    查詢前面的「Instruct: …」說明行不算（真的 Qwen3-Embedding 會加這行）。"""
+    if "\nQuery: " in text:
+        text = text.split("\nQuery: ", 1)[1]
+    text = re.sub(r"\s+", "", text.lower())
+    v = [0.0] * EMBED_DIM
+    for g in list(text) + [text[i:i + 2] for i in range(len(text) - 1)]:
+        v[zlib.crc32(g.encode("utf-8")) % EMBED_DIM] += 1.0
+    return v
 
 
 def details(name):
@@ -120,6 +136,18 @@ class H(BaseHTTPRequestHandler):
                 return self._json({"error": "model '%s' not found" % name}, 404)
             caps = ["completion"] + (["thinking", "tools"] if name.startswith("qwen") else []) + (["vision"] if "vl" in name or "qwen3.5" in name else [])
             return self._json({"capabilities": caps, "details": details(name), "model_info": {"llama.context_length": 32768}})
+        if self.path == "/api/embed":
+            if name in S.models:
+                return self._json({"error": "this model does not support embeddings"}, 400)
+            if name not in S.embed_models:
+                return self._json({"error": "model \"%s\" not found, try pulling it first" % name}, 404)
+            inputs = b.get("input")
+            inputs = [inputs] if isinstance(inputs, str) else inputs
+            if not isinstance(inputs, list) or not all(isinstance(x, str) for x in inputs):
+                return self._json({"error": "invalid input type"}, 400)
+            with S.lock:
+                S.embed_calls += 1
+            return self._json({"model": name, "embeddings": [fake_embed(x) for x in inputs], "prompt_eval_count": sum(len(x) for x in inputs)})
         if self.path == "/api/pull":
             if name.startswith("bad"):
                 return self._stream([{"status": "pulling manifest"}, {"error": "pull model manifest: file does not exist"}])
@@ -183,8 +211,19 @@ class H(BaseHTTPRequestHandler):
                                                       "tool_calls": [{"function": {"name": "read_skill", "arguments": {"name": listed[0]}}}]}, "done": False}
                     yield {"model": name, "message": {"role": "assistant", "content": ""}, "done": True, "done_reason": "stop", "eval_count": 5, "eval_duration": 1_000_000}
                     return
+                offered = {(t.get("function") or {}).get("name") for t in b.get("tools") or [] if isinstance(t, dict)}
+                want = next((fn for fn, key in (("search_knowledge", "知識庫"), ("web_search", "搜尋"), ("fetch_page", "http"))
+                             if fn in offered and key in last), None)
+                if want and not tool_msgs:
+                    # 知識庫、網路搜尋（studio/tools.js）：問題裡有關鍵字就叫對應的工具
+                    arg = {"url": re.search(r"https?://\S+", last).group(0)} if want == "fetch_page" else {"query": last[:40]}
+                    yield {"model": name, "message": {"role": "assistant", "content": "",
+                                                      "tool_calls": [{"function": {"name": want, "arguments": arg}}]}, "done": False}
+                    yield {"model": name, "message": {"role": "assistant", "content": ""}, "done": True, "done_reason": "stop", "eval_count": 5, "eval_duration": 1_000_000}
+                    return
                 if tool_msgs:
-                    reply = ["（假模型）照技能做：", tool_msgs[-1].get("content", "")[:40].replace("\n", " ")]
+                    head = "（假模型）查到了：" if tool_msgs[-1].get("tool_name") in ("search_knowledge", "web_search", "fetch_page") else "（假模型）照技能做："
+                    reply = [head, tool_msgs[-1].get("content", "")[:40].replace("\n", " ")]
                 if asked_handoff:      # Kiki 要整理交接檔（studio/handoff.js）：回一份格式對的假交接檔
                     n = last.count("\n\n") + 1
                     reply = ["## 目標\n", "測試交接檔（假模型整理了 %d 段對話）。\n" % n, "## 已確定的事\n無\n", "## 重要細節\n",

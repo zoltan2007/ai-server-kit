@@ -62,6 +62,8 @@ function contextFor(who, upto, conv = S.cur) {
     if (ho) sys.push("這個對話比較長，前面的部分已經整理成下面這份交接檔（原始訊息你看不到了）。把它當成你記得的前情，接著下面的對話繼續：\n\n" + ho.text);
     const sk = typeof skillSystem === "function" ? skillSystem(conv, conv?.model) : "";    // 技能（skills.js）
     if (sk) sys.push(sk);
+    const tl = typeof toolSystem === "function" ? toolSystem(conv?.model) : "";          // 知識庫、網路搜尋（tools.js）
+    if (tl) sys.push(tl);
     if (typeof kikiHook === "function") for (const t of kikiHook("context", { who, conv })) if (typeof t === "string" && t.trim()) sys.push(t);   // mod 加的說明（mods.js）
     if ($("#with-status").checked && statusForAI()) sys.push(statusForAI());
     if (sys.length) msgs.push({ role: "system", content: sys.join("\n\n") });
@@ -102,6 +104,7 @@ async function askAI(who) {
     if (await maybeHandoff(conv, model) === "aborted" || S.cur !== conv) return null;
   }
   if (typeof ensureSkillBodies === "function") { await ensureSkillBodies(conv); if (S.cur !== conv) return null; }   // 開著的技能內文（skills.js）
+  if (who === "kiki" && typeof ensureToolInfo === "function") { await ensureToolInfo(); if (S.cur !== conv) return null; }   // 有沒有知識庫、網路搜尋（tools.js）
   const ai = { role: "assistant", by: who, content: "", thinking: "" };
   conv.messages.push(ai);
   const el = msgEl(ai, true); $("#msgs").appendChild(el); scrollMsgs(true);
@@ -111,14 +114,16 @@ async function askAI(who) {
     if (caps.includes("thinking")) body.think = /^gpt-oss/.test(model) ? (S.think === "off" ? "low" : S.think === "high" ? "high" : "medium") : S.think !== "off";
     const ctx = ctxOptions(model, body.messages);      // 內容長（例如附了文件）就把模型一次能讀的長度調大
     if (ctx) { body.options = { num_ctx: ctx.num_ctx }; if (ctx.over) toast("內容很長，超過模型一次能讀的長度，前面的部分可能會被略過", true); }
-    if (typeof skillsOn === "function" && canUseTools(model) && skillsOn().length) body.tools = SKILL_TOOLS;   // 讓模型自己讀技能
+    const tools = typeof kikiTools === "function" ? kikiTools(model) : [];    // 技能、知識庫、網路（tools.js）：讓模型自己決定要不要用
+    if (tools.length) body.tools = tools;
   }
+  const rounds = typeof TOOL_ROUNDS === "number" ? TOOL_ROUNDS : SKILL_ROUNDS;
   S.busy = true; S.ctrl = new AbortController();
   $("#send").hidden = true; $("#stop").hidden = false;
   let raf = 0, live = true, lastPaint = 0;
   const paint = () => { if (!raf) raf = later(() => { raf = 0; if (live && performance.now() - lastPaint > 120) { lastPaint = performance.now(); const follow = nearBottom(); paintLive(el, ai); if (follow) scrollMsgs(true); } }); };
   try {
-    // 一輪：串流一次回答；模型要讀技能（tool_calls）就讀了再接著問，最多 SKILL_ROUNDS 輪
+    // 一輪：串流一次回答；模型要用工具（tool_calls）就用了再接著問，最多 rounds 輪
     for (let round = 0; ; round++) {
       const r = await api("/api/chat", { body, raw: true, signal: S.ctrl.signal });
       const start = ai.content.length, calls = [];
@@ -139,14 +144,16 @@ async function askAI(who) {
         paint();
       }
       if (!gotDone && !ai.error) ai.error = "連線中斷，回答可能不完整";
-      if (ai.error || !calls.length || !body.tools || round >= SKILL_ROUNDS) break;
+      if (ai.error || !calls.length || !body.tools || round >= rounds) break;
       body.messages = body.messages.concat([{ role: "assistant", content: ai.content.slice(start), tool_calls: calls }]);
       for (const c of calls) {
-        const res = await runSkillTool(c);
+        const res = await (typeof runTool === "function" ? runTool : runSkillTool)(c);
         if (res.label) { ai.used = [...(ai.used || []), res.label]; fillMsg(el, ai, true); }
         body.messages.push({ role: "tool", tool_name: c.function?.name || "", content: res.text });
       }
-      if (round + 1 >= SKILL_ROUNDS) delete body.tools;     // 最後一輪不給工具，逼它直接回答
+      const more = ctxOptions(model, body.messages);       // 工具結果（網頁、文件段落）很長時，把一次能讀的長度調大（只會變大）
+      if (more && more.num_ctx > (body.options?.num_ctx || 0)) body.options = Object.assign({}, body.options, { num_ctx: more.num_ctx });
+      if (round + 1 >= rounds) delete body.tools;     // 最後一輪不給工具，逼它直接回答
     }
   } catch (err) {
     if (err.name === "AbortError") ai.stopped = true; else ai.error = err.message;

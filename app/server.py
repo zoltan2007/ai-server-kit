@@ -5,6 +5,7 @@
     python server.py --config config.json
 config.json：{"host": "127.0.0.1", "port": 8780, "token": "...", "terminal": true,
               "ollama": "http://127.0.0.1:11434", "data_dir": "..."}
+選用：kb_model（知識庫的嵌入模型，預設 qwen3-embedding:0.6b-q8_0）、searxng（網路搜尋，例如 http://127.0.0.1:8888，沒設＝關）
 """
 import argparse
 import hmac
@@ -31,6 +32,8 @@ import gen  # noqa: E402
 import gen_api  # noqa: E402
 import ai_api  # noqa: E402
 import jobs  # noqa: E402
+import kb  # noqa: E402
+import kb_api  # noqa: E402
 import mail  # noqa: E402
 import mods  # noqa: E402
 import ollama_api  # noqa: E402
@@ -41,6 +44,7 @@ import skills  # noqa: E402
 import users  # noqa: E402
 import users_api  # noqa: E402
 import sysinfo  # noqa: E402
+import tools_api  # noqa: E402
 import usage  # noqa: E402
 from ollama_api import NAME_RE, OllamaError  # noqa: E402
 from sessions import ID_RE  # noqa: E402
@@ -74,6 +78,7 @@ class App:
         self.mailer = mail.Mailer(self.data_dir)
         self.skills = skills.SkillStore(self.data_dir)
         self.mods = mods.ModStore(self.data_dir)
+        self.kb = kb.KnowledgeBase(self.data_dir, self.ollama, cfg.get("kb_model"))   # 知識庫（kb.py）
         self.version = VERSION
         self.session_stores = {}
         self.store_lock = threading.Lock()
@@ -656,7 +661,7 @@ GET_ROUTES = {
     "/api/jobs/stream": Handler.job_stream, "/api/term/info": Handler.term_info,
     "/api/sessions": Handler.session_list, "/api/sessions/get": Handler.session_get,
     **users_api.GET, **rooms_api.GET, **ai_api.GET, **export_api.GET, **admin_api.GET, **hub_api.GET, **gen_api.GET,
-    **ext_api.GET,
+    **ext_api.GET, **kb_api.GET, **tools_api.GET,
 }
 POST_ROUTES = {
     "/api/agreement/accept": Handler.agreement_accept,
@@ -668,6 +673,7 @@ POST_ROUTES = {
     "/api/term/run": Handler.term_run, "/api/term/input": Handler.term_input,
     "/api/sessions/save": Handler.session_save, "/api/sessions/delete": Handler.session_delete,
     **users_api.POST, **rooms_api.POST, **ai_api.POST, **hub_api.POST, **gen_api.POST, **ext_api.POST,
+    **kb_api.POST, **tools_api.POST,
 }
 
 _log_path = None

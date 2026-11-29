@@ -235,7 +235,21 @@ class RoomStore:
             self._write(room)
             return msg["seq"]
 
-    def update_reply(self, rid, seq, content, done=False, error=""):
+    def raw(self, rid):
+        """整個群組（含所有訊息、交接檔），給 room_ext 組給模型的內容用。"""
+        with self.lock:
+            return self._read(rid)
+
+    def set_handoff(self, rid, ho):
+        """存群組的交接檔（room_ext.py）：{text, upto（整理到第幾號訊息）, at}。"""
+        with self.lock:
+            room = self._read(rid)
+            if not room:
+                return
+            room["handoff"] = {"text": str(ho.get("text") or "")[:20000], "upto": int(ho.get("upto") or 0), "at": int(ho.get("at") or 0)}
+            self._write(room)
+
+    def update_reply(self, rid, seq, content, done=False, error="", used=None):
         with self.lock:
             room = self._read(rid)
             if not room:
@@ -245,6 +259,8 @@ class RoomStore:
                     m["content"] = content
                     if error:
                         m["error"] = error
+                    if used:
+                        m["used"] = [str(u)[:80] for u in used[:8]]
                     if done:
                         m["done"] = True
             if done:

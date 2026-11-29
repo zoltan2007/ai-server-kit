@@ -1,7 +1,7 @@
 """本機預覽：假 Ollama（11999）＋面板（8781），不用裝 Ollama、不用下載模型。
 
     py -3 ai-server-kit/tools/dev.py
-預覽專用的登入碼是下面的 DEV_TOKEN（只綁 127.0.0.1）。預設埠 8781，環境變數 PORT 可以改。
+預覽專用的登入碼是下面的 DEV_TOKEN（只綁 127.0.0.1）。網路搜尋、讀網頁換成假的（不連網）。預設埠 8781，環境變數 PORT 可以改。
 """
 import os
 import sys
@@ -17,6 +17,7 @@ import fake_ollama  # noqa: E402
 import hub  # noqa: E402
 import providers  # noqa: E402
 import server  # noqa: E402
+import webtools  # noqa: E402
 
 
 def fake_cloud(url, headers, body):
@@ -69,6 +70,28 @@ def fake_hf(req, timeout=None):
 
 
 hub._urlopen = fake_hf
+
+
+def fake_search(base, q, n=6):
+    """預覽用的假 SearXNG：不連網，回幾筆固定的結果。"""
+    return [{"title": "（預覽）%s 的搜尋結果 %d" % (q, i + 1), "url": "https://example.com/preview/%d" % (i + 1),
+             "snippet": "這是預覽用的假摘要，真的主機會問 config.json 的 searxng。"} for i in range(min(n, 3))]
+
+
+def fake_fetch(url, **_):
+    """預覽用的假網頁：照樣先檢查網址（內網、其他埠一樣會被擋），但不真的連線。"""
+    import ipaddress
+    _, host, _, _ = webtools.check_url(url)
+    try:
+        literal = bool(ipaddress.ip_address(host))
+    except ValueError:
+        literal = False          # 名稱的話預覽不查 DNS
+    if literal and not webtools.addr_ok(host):
+        raise webtools.WebError("不能讀本機或內部網路的網址（%s）" % host)
+    return {"url": url, "title": "（預覽）假網頁", "text": "預覽不連網：這是 %s 的假內容。" % url, "truncated": False}
+
+
+webtools.search, webtools.fetch = fake_search, fake_fetch
 PRE_INSTALLED = {"z-image-turbo": "bf16", "flux2-klein-4b": "bf16", "wan2.2-ti2v-5b": "fp16"}   # 預覽時當作已經下載好
 
 
@@ -96,6 +119,7 @@ if __name__ == "__main__":
     cfg = {"host": "127.0.0.1", "port": port, "token": DEV_TOKEN, "terminal": True,
            "ollama": ol_url, "data_dir": data,
            "share": {"url": ol_url + "/sink", "label": "製作人（預覽）"},
+           "searxng": "http://127.0.0.1:8888",          # 預覽：網路搜尋開著，但 search／fetch 換成上面的假的
            "comfyui": {"dir": os.path.join(data, "comfyui"), "url": "http://127.0.0.1:8188"}}
     # 假的 ComfyUI 資料夾：有 main.py 就算「已安裝」
     os.makedirs(cfg["comfyui"]["dir"], exist_ok=True)

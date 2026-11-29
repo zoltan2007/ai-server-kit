@@ -1,5 +1,6 @@
 "use strict";
-// 「技能與 Mod」管理畫面（自訂 → 技能與 Mod，或 /技能），以及輸入框下面的「技能」選單。接在 skills.js、mods.js 後面載入。
+// 「技能、知識庫、Mod」管理畫面（自訂 → 技能、知識庫、Mod，或 /技能），以及輸入框下面的「技能」選單。
+// 知識庫分頁的內容在 kbui.js。接在 skills.js、mods.js 後面載入。
 
 const EX = { tab: "skills", view: null };      // view：{ kind: "edit"|"read", scope, id, content, skill }
 const SKILL_TEMPLATE = `---
@@ -29,9 +30,11 @@ $("#ext-close").addEventListener("click", () => { $("#ext-modal").hidden = true;
 async function renderExt() {
   const box = $("#ext-body");
   if (EX.view) { box.innerHTML = EX.view.kind === "edit" ? skillEditor() : skillReader(); return; }
-  const tabs = `<div class="seg ext-tabs" role="tablist"><button role="tab" data-ext-tab="skills" class="${EX.tab === "skills" ? "on" : ""}">技能</button><button role="tab" data-ext-tab="mods" class="${EX.tab === "mods" ? "on" : ""}">Mod</button></div>`;
+  const tab = (id, label) => `<button role="tab" data-ext-tab="${id}" class="${EX.tab === id ? "on" : ""}" aria-selected="${EX.tab === id}">${label}</button>`;
+  const tabs = `<div class="seg ext-tabs" role="tablist">${tab("skills", "技能")}${tab("kb", "知識庫")}${tab("mods", "Mod")}</div>`;
   box.innerHTML = tabs + `<div class="muted small">載入中…</div>`;
   if (EX.tab === "skills") { await loadSkills(); box.innerHTML = tabs + skillsTab(); }
+  else if (EX.tab === "kb") { await loadKb(); box.innerHTML = tabs + kbTab(); }      // 知識庫（kbui.js）
   else { await loadModList(); box.innerHTML = tabs + modsTab(); }
 }
 
@@ -157,7 +160,7 @@ $("#skill-chip").addEventListener("click", e => {
     (p ? `<p class="hub-warn" style="margin:2px 8px 6px">勾起來的技能內容也會傳給 ${esc(p.name)}（雲端）。</p>` : "") +
     (list.length ? list.map(s => `<label class="toggle sk-item"><input type="checkbox" data-sk-conv="${esc(s.id)}" ${on.has(s.id) ? "checked" : ""}><span><b>${esc(s.name)}</b><small class="muted">${esc(s.description.slice(0, 70))}</small></span></label>`).join("")
       : `<div class="muted small" style="padding:8px">還沒有技能</div>`) +
-    `<button class="btn sm" data-ext-open>管理技能與 Mod…</button>`;
+    `<button class="btn sm" data-ext-open>管理技能、知識庫、Mod…</button>`;
   pop.hidden = !pop.hidden;
   pop.style.left = Math.max(8, Math.min(r.left, innerWidth - 370)) + "px"; pop.style.top = Math.max(8, r.top - 8) + "px"; pop.style.transform = "translateY(-100%)";
 });
@@ -169,3 +172,4 @@ document.addEventListener("click", e => { if (!e.target.closest("#skill-pop, #sk
 const _renderCurSkills = renderCur;
 renderCur = function () { _renderCurSkills(); renderSkillChip(); };
 SLASH.push({ k: "/技能", d: "管理技能與 Mod", run: () => openExt("skills") });
+SLASH.push({ k: "/知識庫", d: "管理知識庫文件（Kiki 回答時會自己查）", run: () => openExt("kb") });

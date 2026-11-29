@@ -120,7 +120,7 @@
     <div class="pop-head">自訂</div>
     <button class="btn sm" id="theme-btn">切換深／淺色</button>
     <button class="btn sm" id="myai-btn">我的 AI</button>
-    <button class="btn sm" id="ext-btn">技能與 Mod</button>
+    <button class="btn sm" id="ext-btn">技能、知識庫、Mod</button>
     <button class="btn sm" id="keys-btn">快捷鍵</button>
     <button class="btn sm" id="pw-btn">改我的密碼</button>
     <button class="btn sm" id="mail-btn" hidden>寄信設定（Gmail 驗證）</button>
@@ -216,10 +216,10 @@
   </div>
 </div>
 
-<!-- 技能與 Mod（extui.js） -->
+<!-- 技能、知識庫、Mod（extui.js、kbui.js） -->
 <div class="modal" id="ext-modal" hidden>
   <div class="modal-card ext-card">
-    <div class="side-head"><b>技能與 Mod</b><button class="icon-btn" id="ext-close" aria-label="關閉"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="side-head"><b>技能、知識庫、Mod</b><button class="icon-btn" id="ext-close" aria-label="關閉"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div id="ext-body"></div>
   </div>
 </div>
@@ -300,8 +300,10 @@
 <script src="gen.js"></script>
 <script src="genpane.js"></script>
 <script src="skills.js"></script>
+<script src="tools.js"></script>
 <script src="mods.js"></script>
 <script src="extui.js"></script>
+<script src="kbui.js"></script>
 <script src="modal.js"></script>
 </body>
 </html>

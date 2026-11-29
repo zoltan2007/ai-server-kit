@@ -673,7 +673,8 @@ async function boot() {
   $("#login").hidden = true; $("#app").hidden = false;
   try { await loadMe(); } catch (err) { showLogin(err.message); return; }
   await Promise.all([pollStatus(), loadModels(), loadList(), typeof loadRooms === "function" ? loadRooms() : null, typeof loadMyAI === "function" ? loadMyAI() : null,
-    typeof loadSkills === "function" ? loadSkills() : null, typeof loadMods === "function" ? loadMods() : null]);
+    typeof loadSkills === "function" ? loadSkills() : null, typeof loadMods === "function" ? loadMods() : null,
+    typeof loadToolInfo === "function" ? loadToolInfo() : null]);
   const last = ls.get("last", "");
   if (last && S.sessions.some(s => s.id === last)) await openSession(last); else newSession();
   if (!S.cur) newSession();

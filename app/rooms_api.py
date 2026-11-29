@@ -3,6 +3,7 @@ import threading
 import time
 
 import ai_api
+import room_ext
 import rooms as R
 from ollama_api import NAME_RE
 
@@ -127,6 +128,9 @@ def _reply_bot(app, rid, handle, bot):
     key, model = ai_api.key_for(app, bot["owner"], bot["provider"])
     system = R.SYSTEM.replace("你是 Kiki", "你是 %s（代號 @%s）" % (bot.get("name", handle), handle)).replace("你自己的發言標為「Kiki」", "你自己的發言標為「%s」" % handle)
     text, last_write = "", 0.0
+    ho = room.get("handoff") if isinstance(room.get("handoff"), dict) else None
+    if ho and ho.get("text"):     # 群組的交接檔（room_ext.py）也給雲端 AI，才知道前情
+        lines = ["（前面的對話整理：）\n" + ho["text"], "（之後的對話：）"] + lines
     try:
         for chunk in ai_api.P.stream(bot["provider"], key, model, [{"role": "user", "content": "\n".join(lines) + "\n%s：" % handle}], system):
             if isinstance(chunk, tuple):
@@ -152,7 +156,7 @@ def reply(app, rid, by):
 
 
 def _reply(app, rid, by="kiki"):
-    room, lines = app.rooms.context(rid)
+    room = app.rooms.raw(rid)
     if not room:
         return
     seq = app.rooms.start_reply(rid)
@@ -162,28 +166,46 @@ def _reply(app, rid, by="kiki"):
     if not model:
         app.rooms.update_reply(rid, seq, "", done=True, error="這個群組還沒設定模型")
         return
-    payload = {"model": model, "stream": True,
-               "messages": [{"role": "system", "content": R.SYSTEM}, {"role": "user", "content": "\n".join(lines) + "\nKiki："}]}
-    text, last_write = "", 0.0
+    text, last_write, used = "", 0.0, []
     try:
-        resp, gen = app.ollama.stream("/api/chat", payload, timeout=900)
-        try:
-            prompt_n = eval_n = 0
-            for obj in gen:
-                if obj.get("error"):
-                    raise RuntimeError(obj["error"])
-                text += (obj.get("message") or {}).get("content", "")
-                if obj.get("done"):
-                    prompt_n, eval_n = obj.get("prompt_eval_count") or 0, obj.get("eval_count") or 0
-                if time.time() - last_write > 0.5:
-                    app.rooms.update_reply(rid, seq, text)
-                    last_write = time.time()
-        finally:
-            resp.close()
-        app.rooms.update_reply(rid, seq, text.strip(), done=True)
+        # 太長先整理成交接檔（room_ext.py）；會用工具的模型可以自己讀共用技能
+        room, lines, ho = room_ext.context(app, rid, model, notice=lambda: app.rooms.update_reply(rid, seq, "（對話比較長，先整理前面的內容…）"))
+        system, tools = room_ext.system_text(app, model, ho)
+        messages = [{"role": "system", "content": system}, {"role": "user", "content": "\n".join(lines) + "\nKiki："}]
+        prompt_n = eval_n = 0
+        for rnd in range(room_ext.ROUNDS + 1):
+            payload = {"model": model, "stream": True, "messages": messages}
+            if tools and rnd < room_ext.ROUNDS:
+                payload["tools"] = tools
+            start, calls = len(text), []
+            resp, gen = app.ollama.stream("/api/chat", payload, timeout=900)
+            try:
+                for obj in gen:
+                    if obj.get("error"):
+                        raise RuntimeError(obj["error"])
+                    msg = obj.get("message") or {}
+                    text += msg.get("content", "")
+                    calls += msg.get("tool_calls") or []
+                    if obj.get("done"):
+                        prompt_n += obj.get("prompt_eval_count") or 0
+                        eval_n += obj.get("eval_count") or 0
+                    if time.time() - last_write > 0.5:
+                        app.rooms.update_reply(rid, seq, text, used=used)
+                        last_write = time.time()
+            finally:
+                resp.close()
+            if not calls or "tools" not in payload:
+                break
+            messages = messages + [{"role": "assistant", "content": text[start:], "tool_calls": calls}]
+            for c in calls:
+                label, result = room_ext.run_tool(app, c)
+                if label:
+                    used.append(label)
+                messages.append({"role": "tool", "tool_name": (c.get("function") or {}).get("name", ""), "content": result})
+        app.rooms.update_reply(rid, seq, text.strip(), done=True, used=used)
         app.usage.add(by, model, prompt_n, eval_n, kind="room")
     except Exception as e:  # 模型掛了也要把訊息收尾，不然前端會一直等
-        app.rooms.update_reply(rid, seq, text.strip(), done=True, error=str(e))
+        app.rooms.update_reply(rid, seq, text.strip(), done=True, error=str(e), used=used)
 
 
 GET = {"/api/rooms": room_list, "/api/rooms/get": room_get, "/api/rooms/people": people}

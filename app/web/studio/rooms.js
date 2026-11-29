@@ -68,7 +68,7 @@ function fillRoomMsg(d, m) {
   if (m.role === "assistant") {
     const prov = m.user !== "kiki" ? (typeof PROV_BY_HANDLE !== "undefined" ? PROV_BY_HANDLE[m.user] : "") : "";
     d.classList.toggle("partner", !!prov); if (prov) d.dataset.prov = prov;
-    d.innerHTML = `<div class="av">${m.user === "kiki" ? "K" : esc(m.user[0].toUpperCase())}</div><div class="body"><div class="name">${m.user === "kiki" ? "Kiki" : esc(m.user)} <span class="time">${t}</span></div><div class="${m.done ? "" : "cursor"}">${md(m.content || "")}</div>${m.error ? `<div class="err">${esc(m.error)}</div>` : ""}</div>`;
+    d.innerHTML = `<div class="av">${m.user === "kiki" ? "K" : esc(m.user[0].toUpperCase())}</div><div class="body"><div class="name">${m.user === "kiki" ? "Kiki" : esc(m.user)} <span class="time">${t}</span></div>${m.used?.length ? `<div class="used">${m.used.map(u => `<span>${esc(u)}</span>`).join("")}</div>` : ""}<div class="${m.done ? "" : "cursor"}">${md(m.content || "")}</div>${m.error ? `<div class="err">${esc(m.error)}</div>` : ""}</div>`;
     return;
   }
   const mine = m.user === S.me?.name;
