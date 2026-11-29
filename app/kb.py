@@ -31,6 +31,7 @@ DEFAULT_MODEL = "qwen3-embedding:0.6b-q8_0"
 CHUNK = 800                 # 一段最多幾個字
 OVERLAP = 100               # 下一段往回重疊幾個字
 MIN_CUT = 400               # 切點最早在一段的第幾個字（太早切會變成一堆小段）
+EMBED_CTX = 2048            # 嵌入模型的長度：一段最多 800 字就夠，用預設的 32768 會多吃約 3.5 GB 顯存（warm.sh 要用同一個值，不然會重載）
 BREAKS = ("\n\n", "\n", "。", "！", "？", "；", ". ", "! ", "? ", "; ", "，", ", ", " ")
 OVERLAP_BREAKS = ("\n", "。", "！", "？", "；", ". ", "! ", "? ", " ")
 BATCH = 16                  # 一次送幾段去算向量
@@ -236,7 +237,7 @@ class KnowledgeBase:
         for i in range(0, len(texts), BATCH):
             part = texts[i:i + BATCH]
             try:
-                r = self.ollama.post("/api/embed", {"model": self.model, "input": part, "truncate": True}, timeout=300)
+                r = self.ollama.post("/api/embed", {"model": self.model, "input": part, "truncate": True, "options": {"num_ctx": EMBED_CTX}}, timeout=300)
             except OllamaError as e:
                 raise KbError(_embed_error(self.model, e))
             vecs = r.get("embeddings") if isinstance(r, dict) else None

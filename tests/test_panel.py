@@ -330,6 +330,59 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(self.req("/api/login", {"user": "gdx", "password": "gdpassword1"}, token="")[0], 200)
         self.req("/api/users/reject", {"user": "gdx"})
 
+    def test_internet_proxy(self):
+        """從外網代理（NAS 的 Apache）轉進來的請求：只能用 Kiki；來源 IP 取 X-Forwarded-For 最後一個。"""
+        import http.client
+        app = server.Handler.app
+        old_internet, old_proxies = app.internet, app.proxies
+        try:
+            app.users.create("bossy", "longenough1", role="admin", status="active")
+        except ValueError:
+            pass
+        try:
+            app.users.create("kidd", "longenough1", role="user", status="active")
+        except ValueError:
+            pass
+        boss = self.req("/api/login", {"user": "bossy", "password": "longenough1"}, token="")[1]["token"]
+        kid = self.req("/api/login", {"user": "kidd", "password": "longenough1"}, token="")[1]["token"]
+        app.internet, app.proxies = {"127.0.0.1"}, {"127.0.0.1"}
+        try:
+            host = self.base.split("//")[1]
+            for path in ("/", "/index.html"):
+                c = http.client.HTTPConnection(host, timeout=10)
+                c.request("GET", path)
+                r = c.getresponse()
+                self.assertEqual((r.status, r.getheader("Location")), (302, "/studio/"), path)
+                c.close()
+            c = http.client.HTTPConnection(host, timeout=10)
+            c.request("GET", "/studio/")
+            self.assertEqual(c.getresponse().status, 200)
+            c.close()
+            # 登入碼、主登入碼的 Bearer、管理員專用功能都不收；一般功能照常
+            code, r = self.req("/api/login", {"token": TOKEN}, token="")
+            self.assertEqual(code, 403); self.assertIn("家裡", r["error"])
+            self.assertEqual(self.req("/api/me")[0], 403)
+            self.assertEqual(self.req("/api/me", token=boss)[0], 200)
+            self.assertEqual(self.req("/api/me", token=kid)[0], 200)
+            code, r = self.req("/api/users", token=boss)
+            self.assertEqual(code, 403); self.assertIn("家裡", r["error"])
+            self.assertEqual(self.req("/api/users", token=kid)[0], 403)
+            # 登入失敗鎖的是真正的來源（最後一個），前面亂填的不算
+            def login_from(fwd, pw):
+                r = urllib.request.Request(self.base + "/api/login", data=json.dumps({"user": "kidd", "password": pw}).encode(),
+                                           headers={"Content-Type": "application/json", "X-Forwarded-For": fwd})
+                try:
+                    return urllib.request.urlopen(r, timeout=10).status
+                except urllib.error.HTTPError as e:
+                    return e.code
+            for i in range(8):
+                self.assertEqual(login_from("6.6.6.%d, 203.0.113.9" % i, "wrong-pass-1"), 401)
+            self.assertEqual(login_from("1.2.3.4, 203.0.113.9", "longenough1"), 429)
+            self.assertEqual(login_from("203.0.113.10", "longenough1"), 200)
+        finally:
+            app.internet, app.proxies = old_internet, old_proxies
+        self.assertEqual(self.req("/api/users", token=boss)[0], 200)   # 家裡（直接連）管理員照常
+
     def test_export_zip(self):
         import zipfile
         self.req("/api/users/setup", {"user": "exp", "password": "exppassword1"})

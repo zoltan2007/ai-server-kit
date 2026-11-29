@@ -39,6 +39,8 @@ def login(h):
         b = {}
     tok = str(b.get("token", "")).strip()
     if tok:
+        if h.from_internet():
+            return h.err("登入碼只能在家裡的網路用，請用帳號密碼登入", 403)
         if h.app.check(tok):
             return h.json({"ok": True, "token": tok, "user": MASTER["name"], "role": "admin", "master": True,
                            "needs_setup": not h.app.users.has_admin(), "version": h.app.version})

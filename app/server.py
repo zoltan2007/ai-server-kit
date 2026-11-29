@@ -6,6 +6,8 @@
 config.json：{"host": "127.0.0.1", "port": 8780, "token": "...", "terminal": true,
               "ollama": "http://127.0.0.1:11434", "data_dir": "..."}
 選用：kb_model（知識庫的嵌入模型，預設 qwen3-embedding:0.6b-q8_0）、searxng（網路搜尋，例如 http://127.0.0.1:8888，沒設＝關）
+      trusted_proxies（信任哪些反向代理的 X-Forwarded-For，預設本機）、internet_proxies（從外網轉進來的代理位址，
+      經過它的請求只能用 Kiki：主機面板首頁轉到 /studio/、管理員功能和登入碼都不收；預設沒有）
 """
 import argparse
 import hmac
@@ -83,6 +85,9 @@ class App:
         self.session_stores = {}
         self.store_lock = threading.Lock()
         self.fails = {}
+        self.internet = set(cfg.get("internet_proxies") or [])
+        trusted = cfg.get("trusted_proxies", ["127.0.0.1", "::1"]) if cfg.get("trust_proxy", True) else []
+        self.proxies = set(trusted or []) | self.internet
         self.fail_lock = threading.Lock()
         with open(os.path.join(HERE, "catalog.json"), encoding="utf-8") as f:
             self.catalog = json.load(f)
@@ -184,19 +189,28 @@ class Handler(BaseHTTPRequestHandler):
         auth = self.headers.get("Authorization", "")
         tok = auth[7:] if auth.startswith("Bearer ") else ""
         self.user = users_api.resolve(self.app, tok)
+        if self.user and self.from_internet() and (self.user.get("master") or not users_api.allowed(dict(self.user, role="user"), path)):
+            self.close_connection = True
+            self.err("管理功能只能在家裡的網路用", 403)
+            return False
         if self.user and users_api.allowed(self.user, path):
             return True
         self.close_connection = True  # 請求內容沒讀，這條連線不能再用
         self.err("請先登入" if not self.user else "這個功能只有管理員能用", 401 if not self.user else 403)
         return False
 
+    def from_internet(self):
+        """這個請求是不是從外網的反向代理（config 的 internet_proxies，例如 NAS 的 Apache）轉進來的。"""
+        return self.client_address[0] in self.app.internet
+
     def client_ip(self):
-        """被 nginx 之類的反向代理擋在前面時，client_address 都是 127.0.0.1；只有來源是本機才信 X-Forwarded-For。"""
+        """反向代理擋在前面時，client_address 是代理的位址；只有來源在 trusted_proxies（預設本機）才信 X-Forwarded-For，
+        而且取最後一個：那是代理自己加上的真正來源，前面的可能是客戶端亂填的。"""
         ip = self.client_address[0]
-        if ip in ("127.0.0.1", "::1") and self.app.cfg.get("trust_proxy", True):
-            fwd = self.headers.get("X-Forwarded-For", "")
+        if ip in self.app.proxies:
+            fwd = [p.strip() for p in self.headers.get("X-Forwarded-For", "").split(",") if p.strip()]
             if fwd:
-                return fwd.split(",")[0].strip()[:64] or ip
+                return fwd[-1][:64]
         return ip
 
     def route(self):
@@ -286,6 +300,10 @@ class Handler(BaseHTTPRequestHandler):
             folder, name = os.path.join(WEB, "studio"), name[7:]
         if name in ("", "index.html"):
             name = "index.html"
+            if folder == WEB and self.from_internet():      # 外網只開 Kiki，主機面板留在家裡
+                self.close_connection = True
+                self._headers(302, "text/plain; charset=utf-8", 0, {"Location": "/studio/"})
+                return
         if "/" in name or "\\" in name or name.startswith(".") or name not in os.listdir(folder):
             return self.err("找不到", 404)
         with open(os.path.join(folder, name), "rb") as f:
