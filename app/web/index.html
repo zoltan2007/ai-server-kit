@@ -14,7 +14,7 @@
   <form class="login-card" id="login-form">
     <img src="icon.svg" alt="" class="login-logo">
     <h1>AI 主機面板</h1>
-    <p class="muted" id="login-hint">用管理員帳號登入（跟 Kiki 同一組帳號密碼）。</p>
+    <p class="muted" id="login-hint">用帳號密碼登入（跟 Kiki 同一組）。一般帳號會直接進 Kiki。</p>
     <input id="login-user" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="帳號">
     <input id="login-pass" type="password" autocomplete="current-password" placeholder="密碼">
     <input id="login-token" type="password" autocomplete="off" placeholder="登入碼" hidden>
@@ -64,6 +64,8 @@
       <svg viewBox="0 0 24 24"><path d="M5 5h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-8l-5 4v-4H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/></svg><span>對話</span></button>
     <button data-tab="term">
       <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M12 15h5"/></svg><span>終端機</span></button>
+    <a class="tab-link" href="studio/" title="到 Kiki（對話介面）">
+      <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M10 8v8M14.5 8 10 12l4.5 4"/></svg><span>Kiki</span></a>
   </nav>
 
   <main>

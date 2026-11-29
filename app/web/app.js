@@ -70,14 +70,19 @@ const later = fn => setTimeout(fn, 40);
 
 // ── 登入 ──
 // 平常用管理員帳號密碼登入；安裝時的登入碼只當備用（忘記密碼、或還沒有管理員帳號時）
-const NOT_ADMIN = "這個帳號不是管理員。主機面板只有管理員能用，一般帳號請到 Kiki（網址後面加 /studio/）";
+// 一般帳號：主機面板只有管理員能用，帶著同一份憑證直接到 Kiki（/studio/），不用再登入一次
+function toStudio(tok) {
+  try { if (tok) localStorage.setItem("studio.token", JSON.stringify(tok)); } catch { /* 私密模式等：到 Kiki 再登入一次 */ }
+  if (ls.get("token", "") === tok) ls.del("token");
+  location.replace("studio/");
+}
 let loginMode = "password";
 function setLoginMode(mode) {
   loginMode = mode;
   const tok = mode === "token";
   $("#login-user").hidden = tok; $("#login-pass").hidden = tok; $("#login-token").hidden = !tok;
   $("#login-hint").textContent = tok ? "輸入安裝時顯示的登入碼。忘記的話，在主機上執行「顯示登入碼」。"
-    : "用管理員帳號登入（跟 Kiki 同一組帳號密碼）。";
+    : "用帳號密碼登入（跟 Kiki 同一組）。一般帳號會直接進 Kiki。";
   $("#login-mode").textContent = tok ? "用帳號密碼登入" : "忘記密碼？用安裝時的登入碼";
   setTimeout(() => (tok ? $("#login-token") : $("#login-user").value ? $("#login-pass") : $("#login-user")).focus(), 50);
 }
@@ -99,10 +104,7 @@ $("#login-form").addEventListener("submit", async e => {
     const r = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || "登入失敗");
-    if (j.role !== "admin") {   // 一般帳號：剛發的憑證收回，請他去 Kiki
-      fetch("/api/logout", { method: "POST", headers: { Authorization: "Bearer " + j.token } }).catch(() => {});
-      throw new Error(NOT_ADMIN);
-    }
+    if (j.role !== "admin") { toStudio(j.token); return; }
     TOKEN = j.token; ls.set("token", j.token);
     $("#login-token").value = ""; $("#login-pass").value = "";
     start();
@@ -1008,12 +1010,13 @@ $("#term-kill").addEventListener("click", async () => {
 
 // ── 開始 ──
 if (TOKEN) {
-  // /api/jobs 只有管理員能用：403＝登入的是一般帳號（例如從 Kiki 帶過來的）
+  // /api/jobs 只有管理員能用：403＝登入的是一般帳號（例如從 Kiki 帶過來的）→ 直接到 Kiki
   api("/api/ping").then(() => fetch("/api/jobs", { headers: { Authorization: "Bearer " + TOKEN } }))
     .then(r => {
       if (r.ok) return start();
+      if (r.status === 403) return toStudio(TOKEN);
       if (ls.get("token", "") === TOKEN) ls.del("token");
       TOKEN = "";
-      showLogin(r.status === 403 ? NOT_ADMIN : "");
+      showLogin();
     }).catch(() => showLogin("連不到面板伺服器"));
 } else showLogin();
